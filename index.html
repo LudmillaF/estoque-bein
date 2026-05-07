@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contagem de Estoque — Be in Ops</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --preto:       #0f0f0f;
+    --branco:      #f5f5f0;
+    --cinza:       #6b6b6b;
+    --cinza-claro: #d4d4cc;
+    --borda:       #e0e0d8;
+    --verde:       #1a5c3a;
+    --verde-bg:    #e8f5ee;
+    --vermelho:    #b83232;
+    --vermelho-bg: #fdecea;
+    --amarelo-bg:  #fff8e6;
+    --amarelo-bd:  #f0c060;
+    --fundo:       #fafaf7;
+    --raio:        4px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--fundo);
+    color: var(--preto);
+    min-height: 100vh;
+    font-size: 14px;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--preto);
+    color: var(--branco);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .header-logo {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: 0.5;
+  }
+  .header-sep { width: 1px; height: 20px; background: rgba(255,255,255,0.15); }
+  .header-title { font-size: 15px; font-weight: 600; }
+  .header-date {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    opacity: 0.45;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── LAYOUT ── */
+  .page { max-width: 1000px; margin: 0 auto; padding: 32px 24px 80px; }
+
+  /* ── STEP CARD ── */
+  .card {
+    background: white;
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--borda);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .step-num {
+    width: 22px; height: 22px;
+    background: var(--preto);
+    color: white;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .step-num.done { background: var(--verde); }
+  .card-header-title { font-size: 13px; font-weight: 600; }
+  .card-body { padding: 20px; }
+
+  /* ── GRID CAMPOS ── */
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+
+  label {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cinza);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 5px;
+  }
+  select, input[type="text"] {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    color: var(--preto);
+    background: white;
+    appearance: none;
+    transition: border-color 0.15s;
+  }
+  select:focus, input[type="text"]:focus {
+    outline: none;
+    border-color: var(--preto);
+  }
+  select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b6b6b' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 32px; }
+
+  /* ── BOTÕES ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: var(--raio);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.12s;
+    white-space: nowrap;
+  }
+  .btn-preto  { background: var(--preto); color: white; border-color: var(--preto); }
+  .btn-preto:hover  { background: #2a2a2a; }
+  .btn-outline { background: white; color: var(--preto); border-color: var(--borda); }
+  .btn-outline:hover { background: var(--fundo); }
+  .btn-verde  { background: var(--verde); color: white; border-color: var(--verde); }
+  .btn-verde:hover  { background: #154d30; }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; pointer-events: none; }
+  .btn-full { width: 100%; justify-content: center; }
+
+  /* ── MENSAGENS ── */
+  .msg {
+    padding: 12px 16px;
+    border-radius: var(--raio);
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 16px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  .msg.show { display: flex; }
+  .msg.info    { background: var(--amarelo-bg); border: 1px solid var(--amarelo-bd); color: #7a5c00; }
+  .msg.sucesso { background: var(--verde-bg);   border: 1px solid #a8d5be; color: var(--verde); }
+  .msg.erro    { background: var(--vermelho-bg);border: 1px solid #f0b8b5; color: var(--vermelho); }
+
+  /* ── SPINNER ── */
+  .spin {
+    width: 13px; height: 13px;
+    border: 2px solid rgba(0,0,0,0.12);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    animation: gira 0.65s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes gira { to { transform: rotate(360deg); } }
+
+  /* ── PROGRESS ── */
+  .progress-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--cinza);
+  }
+  .progress-bar-bg {
+    flex: 1;
+    height: 4px;
+    background: var(--borda);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--verde);
+    border-radius: 99px;
+    transition: width 0.3s;
+  }
+  .progress-label { font-family: 'DM Mono', monospace; font-size: 11px; min-width: 60px; text-align: right; }
+
+  /* ── TOOLBAR ── */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  /* ── TABELA ── */
+  .tabela-wrap {
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  thead { background: var(--preto); }
+  thead th {
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 10px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.6);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-family: 'DM Mono', monospace;
+  }
+  thead th:last-child, thead th:nth-child(6), thead th:nth-child(5) { text-align: center; }
+  tbody tr { border-bottom: 1px solid var(--borda); transition: background 0.1s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: #f5f5f0; }
+  tbody tr.ok { background: #f0faf4; }
+  tbody td {
+    padding: 9px 14px;
+    font-size: 13px;
+    vertical-align: middle;
+  }
+  td:last-child, td:nth-child(6), td:nth-child(5) { text-align: center; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 7px;
+    background: var(--fundo);
+    border: 1px solid var(--borda);
+    border-radius: 3px;
+    font-size: 11px;
+    color: var(--cinza);
+    font-weight: 500;
+  }
+  .qtd-esp {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--cinza);
+  }
+
+  /* Input de quantidade */
+  .input-qtd {
+    width: 80px;
+    padding: 6px 8px;
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    color: var(--preto);
+    background: white;
+    transition: border-color 0.12s;
+  }
+  .input-qtd:focus { outline: none; border-color: var(--preto); }
+  .input-qtd.tem-valor { border-color: var(--verde); background: #f5fdf8; }
+
+  /* Diferença */
+  .diff { font-family: 'DM Mono', monospace; font-size: 12px; font-weight: 600; }
+  .diff.pos   { color: var(--verde); }
+  .diff.neg   { color: var(--vermelho); }
+  .diff.zero  { color: var(--cinza-claro); }
+
+  /* ── OBS ── */
+  textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    color: var(--preto);
+    resize: vertical;
+    min-height: 64px;
+    transition: border-color 0.15s;
+  }
+  textarea:focus { outline: none; border-color: var(--preto); }
+
+  /* ── SUMÁRIO ── */
+  .sumario {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .sumario-item {
+    background: var(--fundo);
+    border: 1px solid var(--borda);
+    border-radius: var(--raio);
+    padding: 12px 14px;
+  }
+  .sumario-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .sumario-label { font-size: 11px; color: var(--cinza); font-weight: 500; }
+
+  /* ── ESTADO VAZIO / LOADING ── */
+  .estado-vazio {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--cinza);
+  }
+  .estado-vazio .icone { font-size: 32px; margin-bottom: 10px; opacity: 0.4; }
+  .estado-vazio p { font-size: 13px; }
+
+  /* ── SEÇÃO OCULTA ── */
+  .secao { display: none; }
+  .secao.visivel { display: block; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <span class="header-logo">Be in</span>
+    <span class="header-sep"></span>
+    <span class="header-title">Contagem de Estoque</span>
+  </div>
+  <span class="header-date" id="data-hoje"></span>
+</div>
+
+<div class="page">
+
+  <!-- MENSAGEM GLOBAL -->
+  <div class="msg" id="msg-global"></div>
+
+  <!-- STEP 1: Configurar -->
+  <div class="card">
+    <div class="card-header">
+      <span class="step-num" id="step1-num">1</span>
+      <span class="card-header-title">Configurar contagem</span>
+    </div>
+    <div class="card-body">
+      <div class="grid-3">
+        <div>
+          <label for="sel-unidade">Unidade</label>
+          <select id="sel-unidade">
+            <option value="">Carregando...</option>
+          </select>
+        </div>
+        <div>
+          <label for="inp-responsavel">Responsável</label>
+          <input type="text" id="inp-responsavel" placeholder="Seu nome">
+        </div>
+        <div style="display:flex; align-items:flex-end;">
+          <button class="btn btn-preto btn-full" id="btn-carregar" onclick="carregarItens()">
+            Carregar itens
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2: Preencher -->
+  <div class="secao" id="secao-contagem">
+
+    <div class="card">
+      <div class="card-header">
+        <span class="step-num" id="step2-num">2</span>
+        <span class="card-header-title">Preencher quantidades</span>
+      </div>
+      <div class="card-body">
+
+        <!-- Sumário -->
+        <div class="sumario">
+          <div class="sumario-item">
+            <div class="sumario-val" id="sum-total">0</div>
+            <div class="sumario-label">Total de itens</div>
+          </div>
+          <div class="sumario-item">
+            <div class="sumario-val" id="sum-preench">0</div>
+            <div class="sumario-label">Preenchidos</div>
+          </div>
+          <div class="sumario-item">
+            <div class="sumario-val" id="sum-dif">0</div>
+            <div class="sumario-label">Com divergência</div>
+          </div>
+        </div>
+
+        <!-- Progress -->
+        <div class="progress-wrap" style="margin-bottom:14px;">
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="prog-fill" style="width:0%"></div>
+          </div>
+          <span class="progress-label" id="prog-label">0 / 0</span>
+        </div>
+
+        <!-- Toolbar -->
+        <div class="toolbar">
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-outline" onclick="limparTudo()">Limpar tudo</button>
+          </div>
+          <button class="btn btn-verde" id="btn-salvar" onclick="salvarContagem()">
+            Confirmar contagem
+          </button>
+        </div>
+
+        <!-- Tabela -->
+        <div class="tabela-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Item</th>
+                <th>Categoria</th>
+                <th>Und.</th>
+                <th>Esperado</th>
+                <th>Contado</th>
+                <th>Dif.</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Observações -->
+        <div>
+          <label for="inp-obs">Observações (opcional)</label>
+          <textarea id="inp-obs" placeholder="Ex: Item X estava fora do lugar..."></textarea>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- /secao-contagem -->
+
+</div><!-- /page -->
+
+<script>
+// ── CONFIG ──────────────────────────────────────────────────
+const API_BASE  = 'https://91365cc5c7724034b1f74f5b9868d7e1.api.jestor.com';
+const TOKEN     = 'MzMwMjQ4MDY4NmNkMjY39469b52d75MTc3NjM3Njc1Nzg5NDhm';
+const HEADERS   = {
+  'Content-Type':  'application/json',
+  'Authorization': 'Bearer ' + TOKEN
+};
+
+const TBL = {
+  inventario:    'a25ce24aea3cff88992e3',
+  unidades:      'twezxhy25wd6patvpluav',
+  contagem:      '4jzb_1iawfj9hi52i5xar',
+  estoqueAtual:  'byu4tmi81k9jmxn0d9ii0'
+};
+
+const CAMPOS = {
+  // Catálogo
+  nomeItem:      'nome_padrao_do_item',
+  categoria:     'categoria_do_produto',
+  unidMedida:    'unidade_de_medida',
+  // Unidades
+  nomeUnidade:   'nome_da_unidade_2',
+  // Contagem
+  itemContagem:  'itens',
+  unidContagem:  'unidade',
+  qtdContada:    'quantidade_contada',
+  dataContagem:  'data_da_contagem',
+  responsavel:   'responsavel',
+  observacao:    'observacao',
+  status:        'status',
+  // Estoque Atual
+  itemEstoque:   'item',
+  unidEstoque:   'unidade',
+  qtdAtual:      'quantidade_em_estoque',
+  ultimaContagem:'data_ultima_contagem',
+  chaveUnica:    'chave_unica'
+};
+
+// ── ESTADO ──────────────────────────────────────────────────
+let itens = [];
+
+// ── INIT ────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  // Data no header
+  const hoje = new Date();
+  document.getElementById('data-hoje').textContent =
+    hoje.toLocaleDateString('pt-BR', { weekday:'long', day:'2-digit', month:'long', year:'numeric' });
+
+  carregarUnidades();
+});
+
+// ── API HELPER ──────────────────────────────────────────────
+async function api(endpoint, body) {
+  const res = await fetch(API_BASE + endpoint, {
+    method:  'POST',
+    headers: HEADERS,
+    body:    JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+// ── MENSAGEM ────────────────────────────────────────────────
+function msg(tipo, texto) {
+  const el = document.getElementById('msg-global');
+  el.className = 'msg show ' + tipo;
+  const spinner = tipo === 'info' ? '<div class="spin"></div>' : '';
+  el.innerHTML = spinner + texto;
+  if (tipo !== 'info') setTimeout(() => { el.classList.remove('show'); }, 5000);
+}
+function msgOff() { document.getElementById('msg-global').classList.remove('show'); }
+
+// ── CARREGAR UNIDADES ────────────────────────────────────────
+async function carregarUnidades() {
+  try {
+    const r = await api('/object/list', {
+      object_type: TBL.unidades,
+      size: 100,
+      fields: ['id', CAMPOS.nomeUnidade]
+    });
+    const unidades = r.data?.docs || r.data || [];
+    const sel = document.getElementById('sel-unidade');
+    sel.innerHTML = '<option value="">Selecione a unidade...</option>';
+    unidades.forEach(u => {
+      const opt = document.createElement('option');
+      opt.value = u.id;
+      opt.textContent = u[CAMPOS.nomeUnidade] || u.title || u.id;
+      sel.appendChild(opt);
+    });
+  } catch (e) {
+    document.getElementById('sel-unidade').innerHTML = '<option value="">Erro ao carregar</option>';
+    msg('erro', 'Erro ao carregar unidades: ' + e.message);
+  }
+}
+
+// ── CARREGAR ITENS ───────────────────────────────────────────
+async function carregarItens() {
+  const unidadeId  = document.getElementById('sel-unidade').value;
+  const responsavel = document.getElementById('inp-responsavel').value.trim();
+
+  if (!unidadeId)   { msg('erro', 'Selecione a unidade.'); return; }
+  if (!responsavel) { msg('erro', 'Informe o responsável.'); return; }
+
+  const btn = document.getElementById('btn-carregar');
+  btn.disabled = true;
+  msg('info', 'Carregando itens do inventário...');
+
+  try {
+    // 1. Busca todos os itens do catálogo
+    const rInv = await api('/object/list', {
+      object_type: TBL.inventario,
+      size: 200,
+      fields: ['id', CAMPOS.nomeItem, CAMPOS.categoria, CAMPOS.unidMedida]
+    });
+    const catalogo = rInv.data?.docs || rInv.data || [];
+
+    // 2. Busca estoque atual dessa unidade
+    const rEst = await api('/object/list', {
+      object_type: TBL.estoqueAtual,
+      size: 200,
+      filters: [{ field: CAMPOS.unidEstoque, operator: '=', value: unidadeId }],
+      fields: ['id', CAMPOS.itemEstoque, CAMPOS.qtdAtual, CAMPOS.chaveUnica]
+    });
+    const estoques = rEst.data?.docs || rEst.data || [];
+
+    // Monta mapa chave → qtd
+    const mapaEstoque = {};
+    estoques.forEach(e => {
+      const chave = e[CAMPOS.chaveUnica] || (e[CAMPOS.itemEstoque] + '_' + unidadeId);
+      mapaEstoque[chave] = { id: e.id, qtd: e[CAMPOS.qtdAtual] || 0 };
+    });
+
+    // 3. Monta lista de itens com estoque esperado
+    itens = catalogo.map(item => {
+      const chave = item.id + '_' + unidadeId;
+      const est   = mapaEstoque[chave] || null;
+      return {
+        id:          item.id,
+        nome:        item[CAMPOS.nomeItem]   || item.title || '—',
+        categoria:   item[CAMPOS.categoria]  || '—',
+        unidMedida:  item[CAMPOS.unidMedida] || 'un',
+        qtdEsperada: est ? est.qtd : 0,
+        estoqueId:   est ? est.id  : null,
+        chaveUnica:  chave
+      };
+    });
+
+    renderTabela();
+    document.getElementById('secao-contagem').classList.add('visivel');
+    document.getElementById('step1-num').classList.add('done');
+    msgOff();
+    atualizarProgress();
+
+  } catch (e) {
+    msg('erro', 'Erro ao carregar itens: ' + e.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ── RENDER TABELA ────────────────────────────────────────────
+function renderTabela() {
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  document.getElementById('sum-total').textContent = itens.length;
+
+  if (itens.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7"><div class="estado-vazio"><div class="icone">📦</div><p>Nenhum item no catálogo.</p></div></td></tr>';
+    return;
+  }
+
+  itens.forEach((item, idx) => {
+    const tr = document.createElement('tr');
+    tr.id = 'linha-' + idx;
+    tr.innerHTML = `
+      <td style="color:var(--cinza-claro); font-family:'DM Mono',monospace; font-size:11px;">${String(idx+1).padStart(2,'0')}</td>
+      <td><strong>${esc(item.nome)}</strong></td>
+      <td><span class="tag">${esc(item.categoria)}</span></td>
+      <td style="color:var(--cinza); font-size:12px;">${esc(item.unidMedida)}</td>
+      <td><span class="qtd-esp">${item.qtdEsperada}</span></td>
+      <td>
+        <input
+          type="number" min="0" step="0.1"
+          class="input-qtd"
+          id="qtd-${idx}"
+          placeholder="—"
+          oninput="onQtdChange(${idx})"
+          onkeydown="onKeyDown(event, ${idx})"
+        >
+      </td>
+      <td><span class="diff zero" id="diff-${idx}">—</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Foca no primeiro campo
+  setTimeout(() => { const f = document.getElementById('qtd-0'); if (f) f.focus(); }, 100);
+}
+
+// ── INTERAÇÕES DA TABELA ─────────────────────────────────────
+function onQtdChange(idx) {
+  const input  = document.getElementById('qtd-' + idx);
+  const diffEl = document.getElementById('diff-' + idx);
+  const linha  = document.getElementById('linha-' + idx);
+  const val    = input.value;
+
+  if (val === '') {
+    input.classList.remove('tem-valor');
+    linha.classList.remove('ok');
+    diffEl.textContent = '—';
+    diffEl.className = 'diff zero';
+  } else {
+    const qtd  = parseFloat(val);
+    const esp  = itens[idx].qtdEsperada;
+    const diff = qtd - esp;
+    input.classList.add('tem-valor');
+    linha.classList.add('ok');
+    if (diff > 0) {
+      diffEl.textContent = '+' + diff.toFixed(1);
+      diffEl.className = 'diff pos';
+    } else if (diff < 0) {
+      diffEl.textContent = diff.toFixed(1);
+      diffEl.className = 'diff neg';
+    } else {
+      diffEl.textContent = '= OK';
+      diffEl.className = 'diff zero';
+    }
+  }
+  atualizarProgress();
+}
+
+function onKeyDown(e, idx) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const prox = document.getElementById('qtd-' + (idx + 1));
+    if (prox) prox.focus();
+  }
+}
+
+function atualizarProgress() {
+  const total      = itens.length;
+  const preench    = itens.filter((_, i) => document.getElementById('qtd-' + i)?.value !== '').length;
+  const comDif     = itens.filter((_, i) => {
+    const inp = document.getElementById('qtd-' + i);
+    if (!inp || inp.value === '') return false;
+    return parseFloat(inp.value) !== itens[i].qtdEsperada;
+  }).length;
+
+  document.getElementById('sum-preench').textContent = preench;
+  document.getElementById('sum-dif').textContent     = comDif;
+  document.getElementById('prog-label').textContent  = preench + ' / ' + total;
+  const pct = total > 0 ? (preench / total * 100) : 0;
+  document.getElementById('prog-fill').style.width   = pct + '%';
+}
+
+function limparTudo() {
+  if (!confirm('Limpar todos os valores preenchidos?')) return;
+  itens.forEach((_, i) => {
+    const inp = document.getElementById('qtd-' + i);
+    if (inp) { inp.value = ''; inp.classList.remove('tem-valor'); }
+    const diff = document.getElementById('diff-' + i);
+    if (diff) { diff.textContent = '—'; diff.className = 'diff zero'; }
+    const linha = document.getElementById('linha-' + i);
+    if (linha) linha.classList.remove('ok');
+  });
+  document.getElementById('inp-obs').value = '';
+  atualizarProgress();
+}
+
+// ── SALVAR CONTAGEM ──────────────────────────────────────────
+async function salvarContagem() {
+  const unidadeId   = document.getElementById('sel-unidade').value;
+  const responsavel = document.getElementById('inp-responsavel').value.trim();
+  const observacao  = document.getElementById('inp-obs').value.trim();
+  const dataHoje    = new Date().toISOString().slice(0, 10);
+
+  // Coleta apenas itens preenchidos
+  const itensSalvar = itens.filter((_, i) => {
+    const v = document.getElementById('qtd-' + i)?.value;
+    return v !== '' && v !== undefined;
+  }).map((item, _, arr) => {
+    const idx = itens.indexOf(item);
+    return { ...item, qtdContada: parseFloat(document.getElementById('qtd-' + idx).value) };
+  });
+
+  if (itensSalvar.length === 0) {
+    msg('erro', 'Preencha pelo menos um item antes de salvar.');
+    return;
+  }
+
+  if (!confirm(`Confirmar contagem de ${itensSalvar.length} item(s)?\n\nEssa ação atualizará o Estoque Atual.`)) return;
+
+  const btn = document.getElementById('btn-salvar');
+  btn.disabled = true;
+  msg('info', `Salvando ${itensSalvar.length} registros...`);
+
+  let salvos = 0;
+  const erros = [];
+
+  for (const item of itensSalvar) {
+    try {
+      // 1. Cria registro em Contagem de Estoque
+      await api('/object/create', {
+        object_type: TBL.contagem,
+        [CAMPOS.itemContagem]:  item.id,
+        [CAMPOS.unidContagem]:  unidadeId,
+        [CAMPOS.qtdContada]:    item.qtdContada,
+        [CAMPOS.dataContagem]:  dataHoje,
+        [CAMPOS.responsavel]:   responsavel,
+        [CAMPOS.observacao]:    observacao,
+        [CAMPOS.status]:        'Confirmada'
+      });
+
+      // 2. Atualiza ou cria em Estoque Atual
+      const dadosEstoque = {
+        [CAMPOS.qtdAtual]:       item.qtdContada,
+        [CAMPOS.ultimaContagem]: dataHoje
+      };
+
+      if (item.estoqueId) {
+        await api('/object/update', {
+          object_type: TBL.estoqueAtual,
+          id:          item.estoqueId,
+          ...dadosEstoque
+        });
+      } else {
+        await api('/object/create', {
+          object_type:           TBL.estoqueAtual,
+          [CAMPOS.itemEstoque]:  item.id,
+          [CAMPOS.unidEstoque]:  unidadeId,
+          [CAMPOS.chaveUnica]:   item.chaveUnica,
+          ...dadosEstoque
+        });
+      }
+
+      salvos++;
+    } catch (e) {
+      erros.push(item.nome + ': ' + e.message);
+    }
+  }
+
+  btn.disabled = false;
+
+  if (erros.length === 0) {
+    msg('sucesso', `${salvos} item(s) salvos com sucesso. Estoque Atual atualizado.`);
+    // Recarrega para refletir novos valores
+    setTimeout(() => carregarItens(), 1800);
+  } else {
+    msg('erro', `${salvos} salvos, ${erros.length} erros: ${erros.slice(0,2).join(' | ')}`);
+  }
+}
+
+// ── UTILS ────────────────────────────────────────────────────
+function esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+</script>
+</body>
+</html>
